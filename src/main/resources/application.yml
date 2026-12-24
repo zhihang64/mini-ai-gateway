@@ -48,3 +48,9 @@ gateway:
   http:
     connect-timeout-ms: 2000
     response-timeout-ms: 30000
+  circuit-breaker:
+    window-size: 10
+    minimum-calls: 4
+    failure-rate-threshold: 0.5
+    open-state-duration-ms: 15000
+    half-open-max-permits: 2

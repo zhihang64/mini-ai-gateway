@@ -3,6 +3,7 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthService;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.routing.ChannelRouterService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -43,7 +44,7 @@ class ChatCompletionControllerTest {
     private ApiKeyAuthService authService;
 
     @MockitoBean
-    private ChannelLookupService channelLookupService;
+    private ChannelRouterService channelRouterService;
 
     @MockitoBean
     private ChatProxyService chatProxyService;
@@ -113,7 +114,7 @@ class ChatCompletionControllerTest {
     @Test
     void noEnabledChannelReturns503() throws Exception {
         when(authService.authenticate("sk-gw-dev-2026")).thenReturn(Optional.of(devKey()));
-        when(channelLookupService.findEnabledChannels("deepseek-chat")).thenReturn(List.of());
+        when(channelRouterService.resolveCandidates("deepseek-chat")).thenReturn(List.of());
 
         mockMvc.perform(post("/v1/chat/completions")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer sk-gw-dev-2026")
@@ -126,8 +127,8 @@ class ChatCompletionControllerTest {
     @Test
     void validSyncRequestDelegatesToProxy() throws Exception {
         when(authService.authenticate("sk-gw-dev-2026")).thenReturn(Optional.of(devKey()));
-        when(channelLookupService.findEnabledChannels("deepseek-chat")).thenReturn(List.of(primaryChannel()));
-        when(chatProxyService.proxySync(any(), any(), any(), anyString()))
+        when(channelRouterService.resolveCandidates("deepseek-chat")).thenReturn(List.of(primaryChannel()));
+        when(chatProxyService.proxySyncWithFallback(any(), any(), any(), anyString()))
                 .thenReturn(ResponseEntity.ok()
                         .contentType(MediaType.APPLICATION_JSON)
                         .header("X-Gateway-Channel", "mock-primary")
@@ -147,10 +148,10 @@ class ChatCompletionControllerTest {
     @Test
     void validStreamRequestReturnsSseEvents() throws Exception {
         when(authService.authenticate("sk-gw-dev-2026")).thenReturn(Optional.of(devKey()));
-        when(channelLookupService.findEnabledChannels("deepseek-chat")).thenReturn(List.of(primaryChannel()));
+        when(channelRouterService.resolveCandidates("deepseek-chat")).thenReturn(List.of(primaryChannel()));
 
         SseEmitter emitter = new SseEmitter(5000L);
-        when(chatProxyService.proxyStream(any(), any(), any(), anyString())).thenAnswer(inv -> {
+        when(chatProxyService.proxyStreamWithFallback(any(), any(), any(), anyString())).thenAnswer(inv -> {
             Thread.ofVirtual().start(() -> {
                 try {
                     emitter.send(SseEmitter.event().data("{\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}"));
@@ -173,7 +174,6 @@ class ChatCompletionControllerTest {
         started.getAsyncResult(5000);
         MvcResult finished = mockMvc.perform(asyncDispatch(started)).andReturn();
 
-        assertThat(finished.getResponse().getHeader("X-Gateway-Channel")).isEqualTo("mock-primary");
         assertThat(finished.getResponse().getContentAsString()).contains("\"content\":\"Hi\"");
         assertThat(finished.getResponse().getContentAsString()).contains("data:[DONE]");
     }

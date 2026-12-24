@@ -6,7 +6,7 @@
 
 - [x] **M0**：Spring Boot 3 骨架、Docker Compose（MySQL 8.4 / Redis 7 / Kafka 3.7 KRaft）、4 张核心表 `schema.sql`、可控故障注入 Mock LLM 服务与基础设施健康探针
 - [x] **M1**：虚拟 Key 鉴权（Redis Cache-Aside + 空值防穿透 + 故障降级 MySQL）与 WebClient SSE 零缓冲流式透传（TTFT 统计 + 断连取消上游）
-- [ ] **M2**：多模型优先级路由与熔断降级（Open → Half-Open → Closed）
+- [x] **M2**：多模型优先级+加权路由、环形数组滑动窗口熔断器（`CLOSED/OPEN/HALF_OPEN`）与首包前 SSE/同步自动 Fallback 降级
 - [ ] **M3**：Redis + Lua 滑动窗口 QPS 限流与日 Token 预算扣减
 - [ ] **M4**：MCP 工具安全代理（白名单、DNS 级防 SSRF、会话级防死循环）
 - [ ] **M5**：Kafka 异步上报批量落盘与 JMeter 压测报告
