@@ -10,6 +10,7 @@
 - [x] **M3**：Redis + Lua 分布式滑动窗口 QPS 限流 + 日 Token 预算预检/回扣（429 + `Retry-After` + Fail-Open 降级）
 - [x] **M4**：MCP 工具安全代理（JSON-RPC 2.0 转发、租户工具白名单、DNS 级防 SSRF + 禁 302 重定向、Redis 会话级防 Agent 死循环）
 - [x] **M5**：Kafka 异步观测批量落盘（手动 Ack + `trace_id` 唯一键幂等 + `rewriteBatchedStatements`）、租户聚合统计接口（P50/P95/P99/TTFT）与压测/百万行索引脚本
+- [x] **v1.1**：零依赖实时演示与可观测控制台（启动后直接访问 `http://localhost:9080/`，支持现场演示 SSE 打字机、一键注入 429 故障、熔断器三态与 P95/P99 监控）
 
 ## 快速启动
 
