@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zhihang.aigateway.common.ApiResponse;
 import com.zhihang.aigateway.entity.GatewayTraceEntity;
 import com.zhihang.aigateway.mapper.GatewayTraceMapper;
+import com.zhihang.aigateway.billing.ModelCostCalculator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,6 +27,7 @@ import java.util.Map;
 public class ObservabilityQueryController {
 
     private final GatewayTraceMapper traceMapper;
+    private final ModelCostCalculator costCalculator;
 
     @GetMapping("/summary")
     public ApiResponse<Map<String, Object>> summary(
@@ -41,7 +43,7 @@ public class ObservabilityQueryController {
                         .orderByDesc(GatewayTraceEntity::getCreatedAt)
                         .last("LIMIT 10000")
         );
-        return ApiResponse.ok(computeSummary(apiKeyId, clampedHours, rows));
+        return ApiResponse.ok(computeSummary(apiKeyId, clampedHours, rows, costCalculator));
     }
 
     @GetMapping("/recent")
@@ -59,6 +61,11 @@ public class ObservabilityQueryController {
     }
 
     static Map<String, Object> computeSummary(Long apiKeyId, int hours, List<GatewayTraceEntity> rows) {
+        return computeSummary(apiKeyId, hours, rows, new ModelCostCalculator());
+    }
+
+    static Map<String, Object> computeSummary(Long apiKeyId, int hours, List<GatewayTraceEntity> rows,
+                                              ModelCostCalculator costCalculator) {
         int total = rows.size();
         int success = 0;
         int fallbacks = 0;
@@ -67,6 +74,7 @@ public class ObservabilityQueryController {
         long ttftSum = 0;
         int ttftCount = 0;
         int[] latencies = new int[total];
+        java.math.BigDecimal totalCostUsd = java.math.BigDecimal.ZERO;
 
         for (int i = 0; i < total; i++) {
             GatewayTraceEntity r = rows.get(i);
@@ -76,11 +84,12 @@ public class ObservabilityQueryController {
             if (Boolean.TRUE.equals(r.getFallbackUsed())) {
                 fallbacks++;
             }
-            if (r.getPromptTokens() != null) {
-                totalPromptTokens += r.getPromptTokens();
-            }
-            if (r.getCompletionTokens() != null) {
-                totalCompletionTokens += r.getCompletionTokens();
+            int pt = r.getPromptTokens() != null ? r.getPromptTokens() : 0;
+            int ct = r.getCompletionTokens() != null ? r.getCompletionTokens() : 0;
+            totalPromptTokens += pt;
+            totalCompletionTokens += ct;
+            if (pt > 0 || ct > 0) {
+                totalCostUsd = totalCostUsd.add(costCalculator.calculateUsd(r.getModelName(), pt, ct));
             }
             if (r.getTtftMs() != null) {
                 ttftSum += r.getTtftMs();
@@ -102,6 +111,7 @@ public class ObservabilityQueryController {
         summary.put("p99LatencyMs", percentile(latencies, 0.99));
         summary.put("totalPromptTokens", totalPromptTokens);
         summary.put("totalCompletionTokens", totalCompletionTokens);
+        summary.put("estimatedCostUsd", totalCostUsd.setScale(6, java.math.RoundingMode.HALF_UP));
         return summary;
     }
 

@@ -64,3 +64,12 @@ gateway:
   observability:
     sync-write-mode: false
     consumer-enabled: true
+  guardrail:
+    enabled: true
+    block-prompt-injection: true
+    redact-pii: true
+    restore-pii-in-response: true
+  cache:
+    enabled: true
+    ttl-seconds: 300
+    singleflight-timeout-ms: 35000
