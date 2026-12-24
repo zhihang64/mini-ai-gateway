@@ -3,7 +3,10 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthService;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.ratelimit.RateLimitResult;
+import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -48,6 +51,14 @@ class ChatCompletionControllerTest {
 
     @MockitoBean
     private ChatProxyService chatProxyService;
+
+    @MockitoBean
+    private RateLimitService rateLimitService;
+
+    @BeforeEach
+    void allowRateLimitByDefault() {
+        when(rateLimitService.checkBeforeRequest(any())).thenReturn(RateLimitResult.ok(20, 19));
+    }
 
     private ApiKeyContext devKey() {
         return ApiKeyContext.builder()
@@ -109,6 +120,22 @@ class ChatCompletionControllerTest {
                         .content(forbiddenReq))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.type").value("permission_error"));
+    }
+
+    @Test
+    void rateLimitExceededReturns429WithRetryAfterHeader() throws Exception {
+        when(authService.authenticate("sk-gw-dev-2026")).thenReturn(Optional.of(devKey()));
+        when(rateLimitService.checkBeforeRequest(any()))
+                .thenReturn(RateLimitResult.rejected("qps_limit_exceeded", 20, 1));
+
+        mockMvc.perform(post("/v1/chat/completions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer sk-gw-dev-2026")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(SYNC_REQ))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "1"))
+                .andExpect(header().string("X-RateLimit-Remaining", "0"))
+                .andExpect(jsonPath("$.error.type").value("qps_limit_exceeded"));
     }
 
     @Test

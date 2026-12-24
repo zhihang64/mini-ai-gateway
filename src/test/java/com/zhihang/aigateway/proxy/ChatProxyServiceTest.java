@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,8 @@ class ChatProxyServiceTest {
         proxyService = new ChatProxyService(
                 WebClient.builder().build(),
                 new ObjectMapper(),
-                Mockito.mock(ChannelRouterService.class));
+                Mockito.mock(ChannelRouterService.class),
+                Mockito.mock(RateLimitService.class));
     }
 
     @AfterEach
