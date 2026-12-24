@@ -3,6 +3,7 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.routing.ChannelRouterService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -26,7 +27,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ChatCompletionController {
 
-    private final ChannelLookupService channelLookupService;
+    private final ChannelRouterService channelRouterService;
     private final ChatProxyService chatProxyService;
 
     @PostMapping("/chat/completions")
@@ -43,22 +44,20 @@ public class ChatCompletionController {
                             "API key is not allowed to access model: " + request.getModel(), traceId));
         }
 
-        List<ModelChannelEntity> channels = channelLookupService.findEnabledChannels(request.getModel());
-        if (channels.isEmpty()) {
+        List<ModelChannelEntity> candidates = channelRouterService.resolveCandidates(request.getModel());
+        if (candidates.isEmpty()) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBody(503, "no_available_channel",
-                            "no enabled upstream channel for model: " + request.getModel(), traceId));
+                            "no healthy upstream channel available for model: " + request.getModel(), traceId));
         }
 
-        ModelChannelEntity selected = channels.get(0);
         if (request.isStreamRequested()) {
-            httpResponse.setHeader("X-Gateway-Channel", selected.getChannelName());
             httpResponse.setHeader("X-Accel-Buffering", "no");
-            return chatProxyService.proxyStream(request, selected, apiKey, traceId);
+            return chatProxyService.proxyStreamWithFallback(request, candidates, apiKey, traceId);
         }
 
-        return chatProxyService.proxySync(request, selected, apiKey, traceId);
+        return chatProxyService.proxySyncWithFallback(request, candidates, apiKey, traceId);
     }
 
     private Map<String, Object> errorBody(int code, String type, String message, String traceId) {
