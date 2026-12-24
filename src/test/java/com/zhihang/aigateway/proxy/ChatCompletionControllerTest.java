@@ -2,7 +2,10 @@ package com.zhihang.aigateway.proxy;
 
 import com.zhihang.aigateway.auth.ApiKeyAuthService;
 import com.zhihang.aigateway.auth.ApiKeyContext;
+import com.zhihang.aigateway.cache.PromptCacheService;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.guardrail.PiiRedactionContext;
+import com.zhihang.aigateway.guardrail.PromptGuardrailService;
 import com.zhihang.aigateway.observability.GatewayMetricsRecorder;
 import com.zhihang.aigateway.ratelimit.RateLimitResult;
 import com.zhihang.aigateway.ratelimit.RateLimitService;
@@ -59,9 +62,24 @@ class ChatCompletionControllerTest {
     @MockitoBean
     private GatewayMetricsRecorder metricsRecorder;
 
+    @MockitoBean
+    private PromptGuardrailService guardrailService;
+
+    @MockitoBean
+    private PromptCacheService promptCacheService;
+
     @BeforeEach
-    void allowRateLimitByDefault() {
+    void allowDefaults() {
         when(rateLimitService.checkBeforeRequest(any())).thenReturn(RateLimitResult.ok(20, 19));
+        when(guardrailService.inspectAndSanitize(any())).thenAnswer(inv -> {
+            ChatCompletionRequest req = inv.getArgument(0);
+            return PromptGuardrailService.GuardrailResult.pass(req, PiiRedactionContext.empty());
+        });
+        when(promptCacheService.executeWithCacheAndSingleFlight(any(), any(), any(), anyString(), any()))
+                .thenAnswer(inv -> {
+                    java.util.function.Supplier<ResponseEntity<String>> supplier = inv.getArgument(4);
+                    return supplier.get();
+                });
     }
 
     private ApiKeyContext devKey() {
@@ -182,7 +200,7 @@ class ChatCompletionControllerTest {
         when(channelRouterService.resolveCandidates("deepseek-chat")).thenReturn(List.of(primaryChannel()));
 
         SseEmitter emitter = new SseEmitter(5000L);
-        when(chatProxyService.proxyStreamWithFallback(any(), any(), any(), anyString())).thenAnswer(inv -> {
+        when(chatProxyService.proxyStreamWithFallback(any(), any(), any(), anyString(), any())).thenAnswer(inv -> {
             Thread.ofVirtual().start(() -> {
                 try {
                     emitter.send(SseEmitter.event().data("{\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}"));
@@ -207,5 +225,20 @@ class ChatCompletionControllerTest {
 
         assertThat(finished.getResponse().getContentAsString()).contains("\"content\":\"Hi\"");
         assertThat(finished.getResponse().getContentAsString()).contains("data:[DONE]");
+    }
+
+    @Test
+    void promptInjectionIsBlockedWith400GuardrailError() throws Exception {
+        when(authService.authenticate("sk-gw-dev-2026")).thenReturn(Optional.of(devKey()));
+        when(guardrailService.inspectAndSanitize(any()))
+                .thenReturn(PromptGuardrailService.GuardrailResult.blocked("prompt_override_en", "injection detected"));
+
+        mockMvc.perform(post("/v1/chat/completions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer sk-gw-dev-2026")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(SYNC_REQ))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("X-Gateway-Guardrail", "blocked:prompt_override_en"))
+                .andExpect(jsonPath("$.error.type").value("guardrail_blocked"));
     }
 }
