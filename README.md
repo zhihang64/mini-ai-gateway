@@ -5,7 +5,7 @@
 ## 里程碑进度
 
 - [x] **M0**：Spring Boot 3 骨架、Docker Compose（MySQL 8.4 / Redis 7 / Kafka 3.7 KRaft）、4 张核心表 `schema.sql`、可控故障注入 Mock LLM 服务与基础设施健康探针
-- [ ] **M1**：虚拟 Key 鉴权（Redis 缓存 + 回源 MySQL）与 WebClient SSE 流式透传（TTFT 统计）
+- [x] **M1**：虚拟 Key 鉴权（Redis Cache-Aside + 空值防穿透 + 故障降级 MySQL）与 WebClient SSE 零缓冲流式透传（TTFT 统计 + 断连取消上游）
 - [ ] **M2**：多模型优先级路由与熔断降级（Open → Half-Open → Closed）
 - [ ] **M3**：Redis + Lua 滑动窗口 QPS 限流与日 Token 预算扣减
 - [ ] **M4**：MCP 工具安全代理（白名单、DNS 级防 SSRF、会话级防死循环）
@@ -34,6 +34,27 @@ docker ps
 - 虚拟 API Key：`sk-gw-dev-2026`（数据库仅存 SHA-256 哈希，租户 `dev-tenant`）
 - 模型通道：`mock-primary`（priority=1）、`mock-backup`（priority=2）
 - 预设 MCP 工具：`kb_search`
+
+## M1 网关代理验证命令
+
+```powershell
+# 1. 无 Key 请求 -> 401 Unauthorized
+curl.exe --noproxy "*" -i -X POST http://localhost:9080/v1/chat/completions `
+  -H "Content-Type: application/json" `
+  -d "{\"model\":\"deepseek-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}"
+
+# 2. 合法 Key 非流式转发 -> 200（返回 X-Trace-Id / X-Gateway-Channel / X-Gateway-Latency-Ms）
+curl.exe --noproxy "*" -i -X POST http://localhost:9080/v1/chat/completions `
+  -H "Authorization: Bearer sk-gw-dev-2026" `
+  -H "Content-Type: application/json" `
+  -d "{\"model\":\"deepseek-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"ping\"}],\"stream\":false}"
+
+# 3. 合法 Key SSE 流式透传 -> 打字机逐 chunk 输出 + 服务端日志打印 TTFT
+curl.exe --noproxy "*" -N -s -X POST http://localhost:9080/v1/chat/completions `
+  -H "Authorization: Bearer sk-gw-dev-2026" `
+  -H "Content-Type: application/json" `
+  -d "{\"model\":\"deepseek-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":true}"
+```
 
 ## M0 验证命令
 
