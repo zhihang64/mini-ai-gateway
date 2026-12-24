@@ -4,9 +4,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.routing.ChannelRouterService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.reactive.function.client.WebClient;
 
@@ -40,7 +42,10 @@ class ChatProxyServiceTest {
             }
         });
         mockUpstream.start();
-        proxyService = new ChatProxyService(WebClient.builder().build(), new ObjectMapper());
+        proxyService = new ChatProxyService(
+                WebClient.builder().build(),
+                new ObjectMapper(),
+                Mockito.mock(ChannelRouterService.class));
     }
 
     @AfterEach
@@ -71,7 +76,7 @@ class ChatProxyServiceTest {
                 .status("ACTIVE")
                 .build();
 
-        ResponseEntity<String> resp = proxyService.proxySync(req, channel, ctx, "trace-proxy-sync");
+        ResponseEntity<String> resp = proxyService.proxySyncWithFallback(req, List.of(channel), ctx, "trace-proxy-sync");
 
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getHeaders().getFirst("X-Trace-Id")).isEqualTo("trace-proxy-sync");
