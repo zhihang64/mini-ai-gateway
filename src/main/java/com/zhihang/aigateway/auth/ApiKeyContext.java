@@ -1,5 +1,7 @@
 package com.zhihang.aigateway.auth;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,6 +16,7 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ApiKeyContext {
 
     private Long id;
@@ -25,6 +28,7 @@ public class ApiKeyContext {
     private List<String> allowedMcpTools;
     private String status;
 
+    @JsonIgnore
     public boolean isActive() {
         return "ACTIVE".equalsIgnoreCase(status);
     }
