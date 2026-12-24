@@ -3,11 +3,14 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.ratelimit.RateLimitResult;
+import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +32,7 @@ public class ChatCompletionController {
 
     private final ChannelRouterService channelRouterService;
     private final ChatProxyService chatProxyService;
+    private final RateLimitService rateLimitService;
 
     @PostMapping("/chat/completions")
     public Object chatCompletions(@Valid @RequestBody ChatCompletionRequest request,
@@ -42,6 +46,17 @@ public class ChatCompletionController {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(errorBody(403, "permission_error",
                             "API key is not allowed to access model: " + request.getModel(), traceId));
+        }
+
+        RateLimitResult rateLimit = rateLimitService.checkBeforeRequest(apiKey);
+        httpResponse.setHeader("X-RateLimit-Limit", String.valueOf(rateLimit.getLimit()));
+        httpResponse.setHeader("X-RateLimit-Remaining", String.valueOf(rateLimit.getRemaining()));
+        if (!rateLimit.isAllowed()) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.getRetryAfterSeconds()))
+                    .body(errorBody(429, rateLimit.getReason(),
+                            "rate limit exceeded: " + rateLimit.getReason(), traceId));
         }
 
         List<ModelChannelEntity> candidates = channelRouterService.resolveCandidates(request.getModel());

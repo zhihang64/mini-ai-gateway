@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ public class ChatProxyService {
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
     private final ChannelRouterService channelRouterService;
+    private final RateLimitService rateLimitService;
 
     public ResponseEntity<String> proxySyncWithFallback(ChatCompletionRequest request,
                                                         List<ModelChannelEntity> candidates,
@@ -95,6 +97,7 @@ public class ChatProxyService {
 
                 int latencyMs = elapsedMs(totalStartNs);
                 int[] tokens = extractUsage(body);
+                rateLimitService.deductTokens(apiKey, tokens[0] + tokens[1]);
                 logMetrics(ProxyMetrics.builder()
                         .traceId(traceId)
                         .apiKeyId(apiKey.getId())
@@ -268,6 +271,7 @@ public class ChatProxyService {
                         },
                         () -> {
                             channelRouterService.recordSuccess(channel);
+                            rateLimitService.deductTokens(apiKey, promptTokens.get() + completionTokens.get());
                             int totalMs = elapsedMs(startNs);
                             logMetrics(ProxyMetrics.builder()
                                     .traceId(traceId)
