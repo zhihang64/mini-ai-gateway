@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mini AI Gateway · 实时演示与可观测控制台</title>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --card: #121a2f;
+            --card-border: #233052;
+            --text: #e6edf7;
+            --muted: #93a4c3;
+            --accent: #38bdf8;
+            --ok: #22c55e;
+            --warn: #f59e0b;
+            --err: #ef4444;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+            background: radial-gradient(circle at top right, #162344, var(--bg) 55%);
+            color: var(--text);
+            padding: 20px;
+        }
+        header {
+            max-width: 1280px;
+            margin: 0 auto 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        h1 { margin: 0; font-size: 22px; letter-spacing: 0.3px; }
+        .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            background: rgba(56, 189, 248, 0.12);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: var(--accent);
+        }
+        .grid {
+            max-width: 1280px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+            gap: 16px;
+        }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .card h2 {
+            margin: 0;
+            font-size: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+        input, select, textarea {
+            width: 100%;
+            background: #0a1020;
+            border: 1px solid var(--card-border);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 13px;
+            outline: none;
+        }
+        input:focus, textarea:focus { border-color: var(--accent); }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .row > * { flex: 1; min-width: 120px; }
+        button {
+            cursor: pointer;
+            border: none;
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #06101f;
+            background: var(--accent);
+            transition: opacity 0.15s;
+        }
+        button:hover { opacity: 0.88; }
+        button.sec { background: #243253; color: var(--text); }
+        button.warn { background: var(--warn); color: #1d1202; }
+        button.err { background: var(--err); color: #fff; }
+        button.ok { background: var(--ok); color: #05200e; }
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .metric {
+            background: #0a1020;
+            border: 1px solid #1c2845;
+            border-radius: 8px;
+            padding: 8px 10px;
+        }
+        .metric .k { font-size: 11px; color: var(--muted); }
+        .metric .v { font-size: 16px; font-weight: 700; margin-top: 2px; color: var(--accent); }
+        pre {
+            margin: 0;
+            background: #070c18;
+            border: 1px solid #1b2744;
+            border-radius: 8px;
+            padding: 10px;
+            font-size: 12px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 230px;
+            overflow: auto;
+            color: #cbd5e1;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        .CLOSED, .UP { background: rgba(34, 197, 94, 0.18); color: #4ade80; }
+        .OPEN, .DOWN { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+        .HALF_OPEN { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+    </style>
+</head>
+<body>
+<header>
+    <div>
+        <h1>Mini AI Gateway · 实时演示与可观测控制台</h1>
+        <div class="sub">Java 21 + Spring Boot 3 + WebClient SSE + Redis Lua 限流 + 熔断降级 + MCP SSRF 防护 + Kafka 异步观测</div>
+    </div>
+    <div class="row" style="flex: 0 0 auto;">
+        <span class="pill" id="infraBadge">Infra: 未检测</span>
+        <button class="sec" onclick="refreshAll()">刷新全部面板</button>
+    </div>
+</header>
+
+<main class="grid">
+    <!-- 面板 1：对话转发与 SSE 流式 -->
+    <section class="card">
+        <h2>1. Chat 代理 & SSE 流式透传 <span class="pill" id="chatStatus">待发送</span></h2>
+        <div class="row">
+            <div>
+                <label>虚拟 API Key（Bearer）</label>
+                <input id="apiKey" value="sk-gw-dev-2026" />
+            </div>
+            <div>
+                <label>模型</label>
+                <input id="model" value="deepseek-chat" />
+            </div>
+        </div>
+        <div>
+            <label>Prompt 内容</label>
+            <textarea id="prompt" rows="2">用一句话介绍 Redis Lua 滑动窗口限流的优势</textarea>
+        </div>
+        <div class="row">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+                <input type="checkbox" id="streamFlag" checked style="width:auto;" /> 开启 SSE 流式打字机（观测 TTFT）
+            </label>
+            <button onclick="sendChat()" style="flex:0 0 auto;">发送请求</button>
+        </div>
+        <div class="metrics">
+            <div class="metric"><div class="k">TTFT 首字节</div><div class="v" id="mTtft">-</div></div>
+            <div class="metric"><div class="k">总耗时</div><div class="v" id="mTotal">-</div></div>
+            <div class="metric"><div class="k">通道 / 降级</div><div class="v" id="mChannel">-</div></div>
+        </div>
+        <pre id="chatOutput">点击「发送请求」开始演示（可先在右侧给 primary 注入 429 故障观察无缝 Fallback）...</pre>
+    </section>
+
+    <!-- 面板 2：Mock 故障注入 & 熔断器状态 -->
+    <section class="card">
+        <h2>2. 故障注入 & 熔断器三态面板 <button class="sec" onclick="loadBreakers()">刷新</button></h2>
+        <div class="sub">点击下方按钮动态修改 <code>mock-primary</code> 行为，验证 M2 降级与连续失败触发 <code>OPEN</code> 熔断：</div>
+        <div class="row">
+            <button class="ok" onclick="injectPrimary(200, 40)">Primary 恢复 200</button>
+            <button class="warn" onclick="injectPrimary(429, 20)">注入 429 限流</button>
+            <button class="err" onclick="injectPrimary(500, 20)">注入 500 宕机</button>
+        </div>
+        <pre id="breakerOutput">等待刷新 /api/admin/circuit-breakers ...</pre>
+    </section>
+
+    <!-- 面板 3：MCP 安全沙箱演示 -->
+    <section class="card">
+        <h2>3. MCP 安全代理（白名单 / SSRF / 防死循环）</h2>
+        <div class="row">
+            <div>
+                <label>Tool 名称</label>
+                <input id="mcpTool" value="kb_search" />
+            </div>
+            <div>
+                <label>Session ID（防死循环计数维度）</label>
+                <input id="mcpSession" value="demo-sess-001" />
+            </div>
+        </div>
+        <div class="row">
+            <button onclick="invokeMcp('kb_search')">调用白名单工具</button>
+            <button class="err" onclick="invokeMcp('shell_exec')">测试越权工具 (403)</button>
+        </div>
+        <pre id="mcpOutput">点击测试 MCP 工具安全校验（连点白名单工具超过 max_calls_per_session 将触发 429 agent_loop_detected）...</pre>
+    </section>
+
+    <!-- 面板 4：Kafka 落盘可观测聚合看板 -->
+    <section class="card">
+        <h2>4. 租户可观测聚合（P50 / P95 / P99 / Token） <button class="sec" onclick="loadSummary()">刷新</button></h2>
+        <div class="metrics">
+            <div class="metric"><div class="k">24h 总请求</div><div class="v" id="sTotal">-</div></div>
+            <div class="metric"><div class="k">成功率</div><div class="v" id="sSucc">-</div></div>
+            <div class="metric"><div class="k">Fallback 次数</div><div class="v" id="sFb">-</div></div>
+            <div class="metric"><div class="k">平均 TTFT</div><div class="v" id="sTtft">-</div></div>
+            <div class="metric"><div class="k">P95 / P99</div><div class="v" id="sP95">-</div></div>
+            <div class="metric"><div class="k">累计 Token</div><div class="v" id="sTok">-</div></div>
+        </div>
+        <pre id="summaryOutput">等待加载 /api/admin/traces/summary?apiKeyId=1&hours=24 ...</pre>
+    </section>
+</main>
+
+<script>
+async function loadInfra() {
+    const badge = document.getElementById('infraBadge');
+    try {
+        const res = await fetch('/api/health/infra');
+        const json = await res.json();
+        const d = json.data || {};
+        badge.textContent = `Infra: ${d.status} | MySQL:${d.mysql} | Redis:${d.redisPing}`;
+    } catch (e) {
+        badge.textContent = 'Infra: 连接失败';
+    }
+}
+
+async function loadBreakers() {
+    const out = document.getElementById('breakerOutput');
+    try {
+        const res = await fetch('/api/admin/circuit-breakers');
+        const json = await res.json();
+        out.textContent = JSON.stringify(json.data, null, 2);
+    } catch (e) {
+        out.textContent = '请求失败: ' + e.message;
+    }
+}
+
+async function injectPrimary(status, delayMs) {
+    const out = document.getElementById('breakerOutput');
+    const res = await fetch('/mock/admin/profiles/primary', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ firstTokenDelayMs: delayMs, chunkIntervalMs: 15, forcedStatus: status, errorRate: 0.0 })
+    });
+    const json = await res.json();
+    out.textContent = '已更新 mock-primary 配置:\n' + JSON.stringify(json.data, null, 2);
+}
+
+async function sendChat() {
+    const apiKey = document.getElementById('apiKey').value.trim();
+    const model = document.getElementById('model').value.trim();
+    const prompt = document.getElementById('prompt').value;
+    const stream = document.getElementById('streamFlag').checked;
+    const out = document.getElementById('chatOutput');
+    const statusEl = document.getElementById('chatStatus');
+    const t0 = performance.now();
+    let ttft = null;
+
+    out.textContent = '';
+    statusEl.textContent = '请求中...';
+
+    try {
+        const res = await fetch('/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + apiKey
+            },
+            body: JSON.stringify({
+                model,
+                stream,
+                messages: [{ role: 'user', content: prompt }]
+            })
+        });
+
+        statusEl.textContent = `HTTP ${res.status} | 剩余QPS:${res.headers.get('X-RateLimit-Remaining') ?? '-'}`;
+        const ch = res.headers.get('X-Gateway-Channel') || (stream ? 'SSE' : '-');
+        const fb = res.headers.get('X-Gateway-Fallback') === 'true' ? ' (Fallback!)' : '';
+        document.getElementById('mChannel').textContent = ch + fb;
+
+        if (!stream || !res.ok) {
+            const text = await res.text();
+            const total = Math.round(performance.now() - t0);
+            document.getElementById('mTtft').textContent = total + ' ms';
+            document.getElementById('mTotal').textContent = total + ' ms';
+            out.textContent = `TraceId: ${res.headers.get('X-Trace-Id')}\nAttempts: ${res.headers.get('X-Gateway-Attempts') ?? '-'}\n\n` + text;
+        } else {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                const lines = buf.split('\n');
+                buf = lines.pop() || '';
+                for (const line of lines) {
+                    if (!line.startsWith('data:')) continue;
+                    const payload = line.slice(5).trim();
+                    if (!payload || payload === '[DONE]') continue;
+                    if (ttft === null) {
+                        ttft = Math.round(performance.now() - t0);
+                        document.getElementById('mTtft').textContent = ttft + ' ms';
+                    }
+                    try {
+                        const obj = JSON.parse(payload);
+                        const token = obj.choices?.[0]?.delta?.content;
+                        if (token) out.textContent += token;
+                    } catch (_) {}
+                }
+            }
+            document.getElementById('mTotal').textContent = Math.round(performance.now() - t0) + ' ms';
+        }
+        loadBreakers();
+        setTimeout(loadSummary, 500);
+    } catch (e) {
+        statusEl.textContent = '异常';
+        out.textContent = '请求异常: ' + e.message;
+    }
+}
+
+async function invokeMcp(toolName) {
+    const apiKey = document.getElementById('apiKey').value.trim();
+    const sessionId = document.getElementById('mcpSession').value.trim();
+    const out = document.getElementById('mcpOutput');
+    try {
+        const res = await fetch('/mcp/invoke', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + apiKey
+            },
+            body: JSON.stringify({ toolName, sessionId, arguments: { query: 'gateway demo' } })
+        });
+        const text = await res.text();
+        out.textContent = `HTTP ${res.status} | SessionCalls: ${res.headers.get('X-Mcp-Session-Calls') ?? '-'}\n\n` + text;
+    } catch (e) {
+        out.textContent = '调用失败: ' + e.message;
+    }
+}
+
+async function loadSummary() {
+    const out = document.getElementById('summaryOutput');
+    try {
+        const res = await fetch('/api/admin/traces/summary?apiKeyId=1&hours=24');
+        const json = await res.json();
+        const d = json.data || {};
+        document.getElementById('sTotal').textContent = d.totalRequests ?? 0;
+        document.getElementById('sSucc').textContent = ((d.successRate ?? 1) * 100).toFixed(1) + '%';
+        document.getElementById('sFb').textContent = d.fallbackCount ?? 0;
+        document.getElementById('sTtft').textContent = (d.avgTtftMs ?? 0) + ' ms';
+        document.getElementById('sP95').textContent = `${d.p95LatencyMs ?? 0}/${d.p99LatencyMs ?? 0}ms`;
+        document.getElementById('sTok').textContent = (d.totalPromptTokens ?? 0) + (d.totalCompletionTokens ?? 0);
+        out.textContent = JSON.stringify(d, null, 2);
+    } catch (e) {
+        out.textContent = '加载失败: ' + e.message;
+    }
+}
+
+function refreshAll() {
+    loadInfra();
+    loadBreakers();
+    loadSummary();
+}
+
+refreshAll();
+</script>
+</body>
+</html>
