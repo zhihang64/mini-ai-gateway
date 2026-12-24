@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS gateway_traces (
     error_msg VARCHAR(512) NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_key_created (api_key_id, created_at),
-    KEY idx_trace_id (trace_id)
+    UNIQUE KEY uk_trace_id (trace_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Seed data (idempotent)
