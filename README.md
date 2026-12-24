@@ -1,0 +1,75 @@
+# Mini AI Gateway（轻量级 AI & MCP 统一治理网关）
+
+参考 `Higress`（云原生 AI 网关）+ `LiteLLM`（多模型统一代理）+ `Langfuse`（全链路可观测）设计的精简 Java 21 工程，与 `workflow-engine` 联动，聚焦 **SSE 流式代理、Redis + Lua 双维度限流、多模型熔断降级、MCP 工具安全代理与 Kafka 异步观测**。
+
+## 里程碑进度
+
+- [x] **M0**：Spring Boot 3 骨架、Docker Compose（MySQL 8.4 / Redis 7 / Kafka 3.7 KRaft）、4 张核心表 `schema.sql`、可控故障注入 Mock LLM 服务与基础设施健康探针
+- [ ] **M1**：虚拟 Key 鉴权（Redis 缓存 + 回源 MySQL）与 WebClient SSE 流式透传（TTFT 统计）
+- [ ] **M2**：多模型优先级路由与熔断降级（Open → Half-Open → Closed）
+- [ ] **M3**：Redis + Lua 滑动窗口 QPS 限流与日 Token 预算扣减
+- [ ] **M4**：MCP 工具安全代理（白名单、DNS 级防 SSRF、会话级防死循环）
+- [ ] **M5**：Kafka 异步上报批量落盘与 JMeter 压测报告
+
+## 快速启动
+
+### 1. 启动本地基础设施
+
+```powershell
+docker compose up -d
+docker ps
+```
+
+> 镜像已统一使用 `docker.m.daocloud.io/` 加速前缀；Kafka 采用 KRaft 单容器模式，无需 Zookeeper。
+
+### 2. 运行测试与服务
+
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run
+```
+
+### 3. 本地默认测试凭据
+
+- 虚拟 API Key：`sk-gw-dev-2026`（数据库仅存 SHA-256 哈希，租户 `dev-tenant`）
+- 模型通道：`mock-primary`（priority=1）、`mock-backup`（priority=2）
+- 预设 MCP 工具：`kb_search`
+
+## M0 验证命令
+
+### 基础设施探针（MySQL / Redis / Kafka）
+
+```powershell
+Invoke-RestMethod http://localhost:9080/api/health/infra
+```
+
+### Mock LLM 非流式 & 流式调用
+
+```powershell
+# 非流式
+Invoke-RestMethod -Method Post http://localhost:9080/mock/primary/v1/chat/completions `
+  -ContentType "application/json" `
+  -Body '{"model":"deepseek-chat","messages":[{"role":"user","content":"ping"}],"stream":false}'
+
+# SSE 流式
+curl.exe -N -s -X POST http://localhost:9080/mock/primary/v1/chat/completions `
+  -H "Content-Type: application/json" `
+  -d "{\"model\":\"deepseek-chat\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"stream\":true}"
+```
+
+### Mock LLM 运行时故障注入（M2 降级与 M5 压测专用）
+
+```powershell
+# 查看通道参数
+Invoke-RestMethod http://localhost:9080/mock/admin/profiles
+
+# 让 primary 强制返回 429
+Invoke-RestMethod -Method Put http://localhost:9080/mock/admin/profiles/primary `
+  -ContentType "application/json" `
+  -Body '{"firstTokenDelayMs":40,"chunkIntervalMs":15,"forcedStatus":429,"errorRate":0.0}'
+
+# 恢复 primary 正常
+Invoke-RestMethod -Method Put http://localhost:9080/mock/admin/profiles/primary `
+  -ContentType "application/json" `
+  -Body '{"firstTokenDelayMs":40,"chunkIntervalMs":15,"forcedStatus":200,"errorRate":0.0}'
+```
