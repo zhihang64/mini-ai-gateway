@@ -5,6 +5,8 @@ import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.McpServerEntity;
 import com.zhihang.aigateway.mapper.McpServerMapper;
+import com.zhihang.aigateway.observability.GatewayTraceEvent;
+import com.zhihang.aigateway.observability.TraceEventPublisher;
 import io.netty.channel.ChannelOption;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ public class McpProxyService {
     private final McpServerMapper mcpServerMapper;
     private final SsrfGuard ssrfGuard;
     private final McpLoopGuard mcpLoopGuard;
+    private final TraceEventPublisher traceEventPublisher;
     private final WebClient noRedirectWebClient;
     private final int timeoutMs;
 
@@ -42,18 +45,21 @@ public class McpProxyService {
     public McpProxyService(McpServerMapper mcpServerMapper,
                            SsrfGuard ssrfGuard,
                            McpLoopGuard mcpLoopGuard,
+                           TraceEventPublisher traceEventPublisher,
                            @Value("${gateway.mcp.timeout-ms:10000}") int timeoutMs) {
-        this(mcpServerMapper, ssrfGuard, mcpLoopGuard, buildNoRedirectWebClient(timeoutMs), timeoutMs);
+        this(mcpServerMapper, ssrfGuard, mcpLoopGuard, traceEventPublisher, buildNoRedirectWebClient(timeoutMs), timeoutMs);
     }
 
     McpProxyService(McpServerMapper mcpServerMapper,
                     SsrfGuard ssrfGuard,
                     McpLoopGuard mcpLoopGuard,
+                    TraceEventPublisher traceEventPublisher,
                     WebClient noRedirectWebClient,
                     int timeoutMs) {
         this.mcpServerMapper = mcpServerMapper;
         this.ssrfGuard = ssrfGuard;
         this.mcpLoopGuard = mcpLoopGuard;
+        this.traceEventPublisher = traceEventPublisher;
         this.noRedirectWebClient = noRedirectWebClient;
         this.timeoutMs = timeoutMs;
     }
@@ -141,6 +147,15 @@ public class McpProxyService {
             log.info("gateway_mcp traceId={} apiKeyId={} sessionId={} tool={} status={} calls={}/{} latencyMs={}",
                     traceId, apiKey.getId(), request.getSessionId(), server.getToolName(),
                     statusCode, loopCheck.currentCalls(), loopCheck.maxCalls(), latencyMs);
+            traceEventPublisher.publish(GatewayTraceEvent.builder()
+                    .traceId(traceId)
+                    .apiKeyId(apiKey.getId())
+                    .requestType("MCP")
+                    .modelName(server.getToolName())
+                    .totalLatencyMs(latencyMs)
+                    .httpStatus(statusCode)
+                    .createdAtEpochMs(System.currentTimeMillis())
+                    .build());
 
             return ResponseEntity.status(statusCode)
                     .contentType(MediaType.APPLICATION_JSON)
