@@ -87,4 +87,32 @@ public class GatewayMetricsRecorder {
                 .register(meterRegistry)
                 .increment();
     }
+
+    public void recordCacheEvent(String outcome) {
+        Counter.builder("gateway_cache_events_total")
+                .description("Prompt cache and SingleFlight coalescing events")
+                .tag("outcome", outcome != null ? outcome : "unknown")
+                .register(meterRegistry)
+                .increment();
+    }
+
+    public void recordGuardrailEvent(String action, String rule) {
+        Counter.builder("gateway_guardrail_events_total")
+                .description("Prompt guardrail injection blocks and PII redactions")
+                .tag("action", action != null ? action : "unknown")
+                .tag("rule", rule != null ? rule : "unknown")
+                .register(meterRegistry)
+                .increment();
+    }
+
+    public void recordCostUsd(String model, double costUsd) {
+        if (costUsd <= 0.0) {
+            return;
+        }
+        Counter.builder("gateway_cost_usd_total")
+                .description("Estimated LLM token spend in USD")
+                .tag("model", model != null ? model : "unknown")
+                .register(meterRegistry)
+                .increment(costUsd);
+    }
 }

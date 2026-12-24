@@ -12,6 +12,7 @@
 - [x] **M5**：Kafka 异步观测批量落盘（手动 Ack + `trace_id` 唯一键幂等 + `rewriteBatchedStatements`）、租户聚合统计接口（P50/P95/P99/TTFT）与压测/百万行索引脚本
 - [x] **v1.1**：零依赖实时演示与可观测控制台（启动后直接访问 `http://localhost:9080/`，支持现场演示 SSE 打字机、一键注入 429 故障、熔断器三态与 P95/P99 监控）
 - [x] **v1.2**：Prometheus + Micrometer 四黄金指标（`/actuator/prometheus`）、虚拟 Key 签发与禁用主动删缓存 CRUD、通道热启停管理接口、多阶段 `Dockerfile`（ZGC）
+- [x] **v1.3**：企业级 Prompt 安全护栏 & PII 可逆脱敏（Luhn 银行卡校验 + SSE 跨分片边界还原器）、租户隔离精确 Prompt 缓存 & 进程内 SingleFlight 并发请求合并、SSE 断流防白嫖 Token 估算与实时费用核算
 
 ## 快速启动
 
