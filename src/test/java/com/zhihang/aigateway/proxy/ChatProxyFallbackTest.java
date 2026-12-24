@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
 import com.zhihang.aigateway.routing.CircuitBreakerProperties;
 import com.zhihang.aigateway.routing.CircuitBreakerRegistry;
@@ -61,7 +62,11 @@ class ChatProxyFallbackTest {
         CircuitBreakerProperties props = new CircuitBreakerProperties();
         registry = new CircuitBreakerRegistry(props);
         ChannelRouterService router = new ChannelRouterService(Mockito.mock(ChannelLookupService.class), registry);
-        proxyService = new ChatProxyService(WebClient.builder().build(), new ObjectMapper(), router);
+        proxyService = new ChatProxyService(
+                WebClient.builder().build(),
+                new ObjectMapper(),
+                router,
+                Mockito.mock(RateLimitService.class));
     }
 
     @AfterEach
