@@ -54,3 +54,6 @@ gateway:
     failure-rate-threshold: 0.5
     open-state-duration-ms: 15000
     half-open-max-permits: 2
+  mcp:
+    timeout-ms: 10000
+    allow-localhost-for-dev: false

@@ -8,7 +8,7 @@
 - [x] **M1**：虚拟 Key 鉴权（Redis Cache-Aside + 空值防穿透 + 故障降级 MySQL）与 WebClient SSE 零缓冲流式透传（TTFT 统计 + 断连取消上游）
 - [x] **M2**：多模型优先级+加权路由、环形数组滑动窗口熔断器（`CLOSED/OPEN/HALF_OPEN`）与首包前 SSE/同步自动 Fallback 降级
 - [x] **M3**：Redis + Lua 分布式滑动窗口 QPS 限流 + 日 Token 预算预检/回扣（429 + `Retry-After` + Fail-Open 降级）
-- [ ] **M4**：MCP 工具安全代理（白名单、DNS 级防 SSRF、会话级防死循环）
+- [x] **M4**：MCP 工具安全代理（JSON-RPC 2.0 转发、租户工具白名单、DNS 级防 SSRF + 禁 302 重定向、Redis 会话级防 Agent 死循环）
 - [ ] **M5**：Kafka 异步上报批量落盘与 JMeter 压测报告
 
 ## 快速启动
