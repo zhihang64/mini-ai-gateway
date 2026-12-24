@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.McpServerEntity;
 import com.zhihang.aigateway.mapper.McpServerMapper;
+import com.zhihang.aigateway.observability.TraceEventPublisher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,12 +28,14 @@ class McpProxyServiceTest {
     private HttpServer mockMcpServer;
     private McpServerMapper mcpServerMapper;
     private McpLoopGuard mcpLoopGuard;
+    private TraceEventPublisher traceEventPublisher;
     private int port;
 
     @BeforeEach
     void setUp() throws Exception {
         mcpServerMapper = Mockito.mock(McpServerMapper.class);
         mcpLoopGuard = Mockito.mock(McpLoopGuard.class);
+        traceEventPublisher = Mockito.mock(TraceEventPublisher.class);
 
         mockMcpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         port = mockMcpServer.getAddress().getPort();
@@ -72,7 +75,7 @@ class McpProxyServiceTest {
 
     @Test
     void blocksDisallowedToolWith403() {
-        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(false), mcpLoopGuard, 3000);
+        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(false), mcpLoopGuard, traceEventPublisher, 3000);
         McpInvokeRequest req = new McpInvokeRequest();
         req.setToolName("shell_exec");
         req.setSessionId("s1");
@@ -89,7 +92,7 @@ class McpProxyServiceTest {
         server.setEnabled(true);
         when(mcpServerMapper.selectOne(any())).thenReturn(server);
 
-        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(false), mcpLoopGuard, 3000);
+        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(false), mcpLoopGuard, traceEventPublisher, 3000);
         McpInvokeRequest req = new McpInvokeRequest();
         req.setToolName("kb_search");
         req.setSessionId("s1");
@@ -109,7 +112,7 @@ class McpProxyServiceTest {
         when(mcpLoopGuard.tryAcquire(anyLong(), anyString(), any()))
                 .thenReturn(new McpLoopGuard.LoopCheckResult(false, 4, 3));
 
-        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(true), mcpLoopGuard, 3000);
+        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(true), mcpLoopGuard, traceEventPublisher, 3000);
         McpInvokeRequest req = new McpInvokeRequest();
         req.setToolName("kb_search");
         req.setSessionId("s-loop");
@@ -129,7 +132,7 @@ class McpProxyServiceTest {
         when(mcpLoopGuard.tryAcquire(anyLong(), anyString(), any()))
                 .thenReturn(new McpLoopGuard.LoopCheckResult(true, 1, 5));
 
-        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(true), mcpLoopGuard, 3000);
+        McpProxyService service = new McpProxyService(mcpServerMapper, new SsrfGuard(true), mcpLoopGuard, traceEventPublisher, 3000);
         McpInvokeRequest req = new McpInvokeRequest();
         req.setToolName("kb_search");
         req.setSessionId("s-ok");

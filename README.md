@@ -9,7 +9,7 @@
 - [x] **M2**：多模型优先级+加权路由、环形数组滑动窗口熔断器（`CLOSED/OPEN/HALF_OPEN`）与首包前 SSE/同步自动 Fallback 降级
 - [x] **M3**：Redis + Lua 分布式滑动窗口 QPS 限流 + 日 Token 预算预检/回扣（429 + `Retry-After` + Fail-Open 降级）
 - [x] **M4**：MCP 工具安全代理（JSON-RPC 2.0 转发、租户工具白名单、DNS 级防 SSRF + 禁 302 重定向、Redis 会话级防 Agent 死循环）
-- [ ] **M5**：Kafka 异步上报批量落盘与 JMeter 压测报告
+- [x] **M5**：Kafka 异步观测批量落盘（手动 Ack + `trace_id` 唯一键幂等 + `rewriteBatchedStatements`）、租户聚合统计接口（P50/P95/P99/TTFT）与压测/百万行索引脚本
 
 ## 快速启动
 
