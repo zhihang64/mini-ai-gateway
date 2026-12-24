@@ -88,7 +88,14 @@ public class ApiKeyAuthService {
         if (rawKey == null || rawKey.isBlank()) {
             return;
         }
-        String cacheKey = CACHE_PREFIX + sha256Hex(rawKey.trim());
+        evictByHash(sha256Hex(rawKey.trim()));
+    }
+
+    public void evictByHash(String keyHash) {
+        if (keyHash == null || keyHash.isBlank()) {
+            return;
+        }
+        String cacheKey = CACHE_PREFIX + keyHash;
         try {
             redisTemplate.delete(cacheKey);
         } catch (Exception e) {
