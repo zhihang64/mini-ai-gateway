@@ -5,6 +5,7 @@ import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.McpServerEntity;
 import com.zhihang.aigateway.mapper.McpServerMapper;
+import com.zhihang.aigateway.observability.GatewayMetricsRecorder;
 import com.zhihang.aigateway.observability.GatewayTraceEvent;
 import com.zhihang.aigateway.observability.TraceEventPublisher;
 import io.netty.channel.ChannelOption;
@@ -38,6 +39,7 @@ public class McpProxyService {
     private final SsrfGuard ssrfGuard;
     private final McpLoopGuard mcpLoopGuard;
     private final TraceEventPublisher traceEventPublisher;
+    private final GatewayMetricsRecorder metricsRecorder;
     private final WebClient noRedirectWebClient;
     private final int timeoutMs;
 
@@ -46,20 +48,24 @@ public class McpProxyService {
                            SsrfGuard ssrfGuard,
                            McpLoopGuard mcpLoopGuard,
                            TraceEventPublisher traceEventPublisher,
+                           GatewayMetricsRecorder metricsRecorder,
                            @Value("${gateway.mcp.timeout-ms:10000}") int timeoutMs) {
-        this(mcpServerMapper, ssrfGuard, mcpLoopGuard, traceEventPublisher, buildNoRedirectWebClient(timeoutMs), timeoutMs);
+        this(mcpServerMapper, ssrfGuard, mcpLoopGuard, traceEventPublisher, metricsRecorder,
+                buildNoRedirectWebClient(timeoutMs), timeoutMs);
     }
 
     McpProxyService(McpServerMapper mcpServerMapper,
                     SsrfGuard ssrfGuard,
                     McpLoopGuard mcpLoopGuard,
                     TraceEventPublisher traceEventPublisher,
+                    GatewayMetricsRecorder metricsRecorder,
                     WebClient noRedirectWebClient,
                     int timeoutMs) {
         this.mcpServerMapper = mcpServerMapper;
         this.ssrfGuard = ssrfGuard;
         this.mcpLoopGuard = mcpLoopGuard;
         this.traceEventPublisher = traceEventPublisher;
+        this.metricsRecorder = metricsRecorder;
         this.noRedirectWebClient = noRedirectWebClient;
         this.timeoutMs = timeoutMs;
     }
@@ -79,6 +85,7 @@ public class McpProxyService {
 
         // 1. 租户工具白名单校验
         if (!apiKey.allowsMcpTool(request.getToolName())) {
+            metricsRecorder.recordMcpSecurityBlocked("permission", request.getToolName());
             return errorResp(HttpStatus.FORBIDDEN, "permission_error",
                     "API key is not allowed to invoke MCP tool: " + request.getToolName(), traceId);
         }
@@ -98,12 +105,14 @@ public class McpProxyService {
         try {
             ssrfGuard.validateUrl(server.getEndpointUrl());
         } catch (SsrfGuard.SsrfBlockedException ex) {
+            metricsRecorder.recordMcpSecurityBlocked("ssrf", server.getToolName());
             return errorResp(HttpStatus.BAD_REQUEST, "ssrf_blocked", ex.getMessage(), traceId);
         }
 
         // 4. 单会话防 Agent 死循环校验
         McpLoopGuard.LoopCheckResult loopCheck = mcpLoopGuard.tryAcquire(apiKey.getId(), request.getSessionId(), server);
         if (!loopCheck.allowed()) {
+            metricsRecorder.recordMcpSecurityBlocked("loop", server.getToolName());
             log.warn("MCP loop blocked traceId={} apiKeyId={} sessionId={} tool={} calls={}/{}",
                     traceId, apiKey.getId(), request.getSessionId(), server.getToolName(),
                     loopCheck.currentCalls(), loopCheck.maxCalls());
@@ -138,6 +147,7 @@ public class McpProxyService {
 
             // 如果下游试图 3xx 重定向，直接阻断以防 SSRF 绕过
             if (statusCode >= 300 && statusCode < 400) {
+                metricsRecorder.recordMcpSecurityBlocked("redirect", server.getToolName());
                 log.warn("MCP upstream redirect blocked traceId={} tool={} status={}",
                         traceId, server.getToolName(), statusCode);
                 return errorResp(HttpStatus.BAD_GATEWAY, "ssrf_redirect_blocked",
@@ -147,6 +157,8 @@ public class McpProxyService {
             log.info("gateway_mcp traceId={} apiKeyId={} sessionId={} tool={} status={} calls={}/{} latencyMs={}",
                     traceId, apiKey.getId(), request.getSessionId(), server.getToolName(),
                     statusCode, loopCheck.currentCalls(), loopCheck.maxCalls(), latencyMs);
+            metricsRecorder.recordRequest("MCP", server.getToolName(), server.getServerName(),
+                    statusCode, false, null, latencyMs, 0, 0);
             traceEventPublisher.publish(GatewayTraceEvent.builder()
                     .traceId(traceId)
                     .apiKeyId(apiKey.getId())

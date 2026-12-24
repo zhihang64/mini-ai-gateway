@@ -3,6 +3,7 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.observability.GatewayMetricsRecorder;
 import com.zhihang.aigateway.ratelimit.RateLimitResult;
 import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
@@ -33,6 +34,7 @@ public class ChatCompletionController {
     private final ChannelRouterService channelRouterService;
     private final ChatProxyService chatProxyService;
     private final RateLimitService rateLimitService;
+    private final GatewayMetricsRecorder metricsRecorder;
 
     @PostMapping("/chat/completions")
     public Object chatCompletions(@Valid @RequestBody ChatCompletionRequest request,
@@ -52,6 +54,7 @@ public class ChatCompletionController {
         httpResponse.setHeader("X-RateLimit-Limit", String.valueOf(rateLimit.getLimit()));
         httpResponse.setHeader("X-RateLimit-Remaining", String.valueOf(rateLimit.getRemaining()));
         if (!rateLimit.isAllowed()) {
+            metricsRecorder.recordRateLimitRejected(rateLimit.getReason());
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                     .contentType(MediaType.APPLICATION_JSON)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(rateLimit.getRetryAfterSeconds()))

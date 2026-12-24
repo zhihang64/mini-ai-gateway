@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhihang.aigateway.auth.ApiKeyAuthInterceptor;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.observability.GatewayMetricsRecorder;
 import com.zhihang.aigateway.observability.GatewayTraceEvent;
 import com.zhihang.aigateway.observability.TraceEventPublisher;
 import com.zhihang.aigateway.ratelimit.RateLimitService;
@@ -53,6 +54,7 @@ public class ChatProxyService {
     private final ChannelRouterService channelRouterService;
     private final RateLimitService rateLimitService;
     private final TraceEventPublisher traceEventPublisher;
+    private final GatewayMetricsRecorder metricsRecorder;
 
     public ResponseEntity<String> proxySyncWithFallback(ChatCompletionRequest request,
                                                         List<ModelChannelEntity> candidates,
@@ -360,6 +362,10 @@ public class ChatProxyService {
         log.info("gateway_proxy traceId={} apiKeyId={} channel={} model={} stream={} status={} fallback={} ttftMs={} totalMs={} tokens={}/{}",
                 m.getTraceId(), m.getApiKeyId(), m.getChannelName(), m.getModelName(),
                 m.isStream(), m.getHttpStatus(), m.isFallbackUsed(), m.getTtftMs(), m.getTotalLatencyMs(),
+                m.getPromptTokens(), m.getCompletionTokens());
+        metricsRecorder.recordRequest(
+                "CHAT", m.getModelName(), m.getChannelName(), m.getHttpStatus(),
+                m.isFallbackUsed(), m.getTtftMs(), m.getTotalLatencyMs(),
                 m.getPromptTokens(), m.getCompletionTokens());
         traceEventPublisher.publish(GatewayTraceEvent.builder()
                 .traceId(m.getTraceId())
