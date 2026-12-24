@@ -3,6 +3,7 @@ package com.zhihang.aigateway.proxy;
 import com.zhihang.aigateway.auth.ApiKeyAuthService;
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import com.zhihang.aigateway.entity.ModelChannelEntity;
+import com.zhihang.aigateway.observability.GatewayMetricsRecorder;
 import com.zhihang.aigateway.ratelimit.RateLimitResult;
 import com.zhihang.aigateway.ratelimit.RateLimitService;
 import com.zhihang.aigateway.routing.ChannelRouterService;
@@ -54,6 +55,9 @@ class ChatCompletionControllerTest {
 
     @MockitoBean
     private RateLimitService rateLimitService;
+
+    @MockitoBean
+    private GatewayMetricsRecorder metricsRecorder;
 
     @BeforeEach
     void allowRateLimitByDefault() {
