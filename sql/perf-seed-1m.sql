@@ -6,15 +6,18 @@ USE ai_gateway;
 -- 1. 利用 MySQL 8 递归 CTE 构造 1000 行种子表，交叉连接 1000 次快速生成 100 万行（约 15-30 秒）
 SET SESSION cte_max_recursion_depth = 2000;
 
-DROP TEMPORARY TABLE IF EXISTS tmp_seq_1k;
-CREATE TEMPORARY TABLE tmp_seq_1k (n INT PRIMARY KEY);
-INSERT INTO tmp_seq_1k (n)
+DROP TEMPORARY TABLE IF EXISTS tmp_seq_a;
+DROP TEMPORARY TABLE IF EXISTS tmp_seq_b;
+CREATE TEMPORARY TABLE tmp_seq_a (n INT PRIMARY KEY);
+CREATE TEMPORARY TABLE tmp_seq_b (n INT PRIMARY KEY);
+INSERT INTO tmp_seq_a (n)
 WITH RECURSIVE seq AS (
     SELECT 1 AS n
     UNION ALL
     SELECT n + 1 FROM seq WHERE n < 1000
 )
 SELECT n FROM seq;
+INSERT INTO tmp_seq_b (n) SELECT n FROM tmp_seq_a;
 
 INSERT IGNORE INTO gateway_traces (
     trace_id, api_key_id, request_type, channel_id, model_name,
@@ -34,8 +37,8 @@ SELECT
     200,
     IF(b.n % 20 = 0, 1, 0),
     DATE_SUB(NOW(), INTERVAL ((a.n * 1000 + b.n) % 864000) SECOND)
-FROM tmp_seq_1k a
-CROSS JOIN tmp_seq_1k b;
+FROM tmp_seq_a a
+CROSS JOIN tmp_seq_b b;
 
 ANALYZE TABLE gateway_traces;
 
