@@ -2,6 +2,7 @@ package com.zhihang.aigateway.ratelimit;
 
 import com.zhihang.aigateway.auth.ApiKeyContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -37,6 +38,7 @@ public class RateLimitService {
     private final DefaultRedisScript<List> tokenScript;
     private final Clock clock;
 
+    @Autowired
     public RateLimitService(StringRedisTemplate redisTemplate) {
         this(redisTemplate, Clock.system(SHANGHAI));
     }
